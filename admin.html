@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorldLens 管理</title>
+<style>
+:root{--ink:#16213e;--cream:#f7f4ed;--red:#b83228;--gold:#a87d28;--mist:#e6e2d8;--steel:#4a5568;--green:#1a6b3a}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--cream);color:var(--ink);font-family:'Noto Sans JP',sans-serif;font-size:14px;line-height:1.7;padding:2rem}
+h1{font-size:1.4rem;font-weight:700;margin-bottom:.3rem}
+.sub{font-size:.75rem;color:var(--steel);margin-bottom:1.5rem}
+.notice{background:#fef9e7;border-left:4px solid var(--gold);padding:.8rem 1rem;margin-bottom:1.5rem;font-size:.8rem;color:#5a4a10}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.field{margin-bottom:1rem}
+.field label{display:block;font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:var(--steel);font-weight:500;margin-bottom:.3rem}
+input[type=text],input[type=url],input[type=date],select,textarea{width:100%;padding:.45rem .65rem;border:1px solid var(--mist);background:white;font-family:inherit;font-size:.85rem;color:var(--ink);outline:none;transition:border-color .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--ink)}
+textarea{min-height:100px;resize:vertical}
+.mono{font-family:'Source Code Pro',monospace;font-size:.78rem}
+.sec{font-size:.65rem;letter-spacing:.15em;text-transform:uppercase;color:var(--gold);font-weight:700;border-bottom:1px solid var(--mist);padding-bottom:.4rem;margin:1.4rem 0 .8rem}
+.v-item,.n-item{display:grid;gap:.5rem;background:#f0ece2;padding:.7rem;margin-bottom:.5rem;border-left:3px solid var(--gold)}
+.v-item{grid-template-columns:1fr 2fr auto}
+.n-item{grid-template-columns:1fr 2fr auto}
+.rm{background:none;border:none;color:var(--red);cursor:pointer;font-size:1rem;padding:.3rem;line-height:1}
+.add-btn{background:none;border:1px solid var(--gold);color:var(--gold);padding:.3rem .8rem;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;font-family:inherit;margin-top:.3rem;transition:all .15s}
+.add-btn:hover{background:var(--gold);color:white}
+.diff-row{display:flex;gap:.5rem;align-items:center}
+.diff-row select{width:auto}
+.pips{display:flex;gap:4px}
+.pp{width:8px;height:8px;border-radius:50%;background:var(--mist)}
+.pp.on{background:var(--gold)}
+.btn-sub{background:var(--ink);color:var(--cream);border:none;padding:.65rem 2rem;font-family:inherit;font-size:.8rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;margin-top:1.5rem;transition:opacity .15s}
+.btn-sub:hover{opacity:.85}
+.btn-sub:disabled{opacity:.4;cursor:not-allowed}
+.btn-green{background:var(--green)}
+.out{display:none;margin-top:1.5rem;background:#1a1a2e;color:#b0f0b0;padding:1.1rem;font-family:'Source Code Pro',monospace;font-size:.76rem;white-space:pre-wrap;border-left:4px solid var(--green)}
+.out.show{display:block}
+.tabs{display:flex;border-bottom:2px solid var(--ink);margin-bottom:1.5rem}
+.tab{padding:.5rem 1.2rem;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;border:none;background:none;font-family:inherit;color:var(--steel);border-bottom:2px solid transparent;margin-bottom:-2px}
+.tab.active{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
+.tp{display:none}
+.tp.active{display:block}
+.a-item{display:flex;gap:.8rem;padding:.65rem 0;border-top:1px solid var(--mist);align-items:baseline;font-size:.82rem}
+.a-date{font-size:.65rem;color:var(--steel);flex-shrink:0}
+.a-tag{font-size:.6rem;background:var(--ink);color:var(--cream);padding:.1rem .4rem;flex-shrink:0}
+.a-edit{font-size:.65rem;color:var(--gold);cursor:pointer;text-decoration:underline;flex-shrink:0;margin-left:auto}
+.a-del{font-size:.65rem;color:var(--red);cursor:pointer;text-decoration:underline;flex-shrink:0}
+.msg{padding:.5rem 1rem;margin-bottom:1rem;font-size:.8rem;display:none}
+.msg.ok{background:#e8f5e9;border-left:3px solid var(--green);display:block}
+.msg.err{background:#fce4ec;border-left:3px solid var(--red);display:block}
+</style>
+</head>
+<body>
+<h1>WorldLens 管理</h1>
+<p class="sub">Supabase への記事追加・編集ツール</p>
+<div class="notice">Supabaseへの書き込みには管理者権限が必要です。<br>現在はローカルでJSONを生成し、Supabase Dashboard の SQL Editor から投入する方式です。</div>
+<div id="msg" class="msg"></div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('add',this)">記事を追加</button>
+  <button class="tab" onclick="switchTab('list',this)">記事一覧</button>
+  <button class="tab" onclick="switchTab('sql',this)">SQL生成</button>
+</div>
+
+<!-- ADD -->
+<div class="tp active" id="tp-add">
+  <div class="grid">
+    <div>
+      <div class="field"><label>記事ID（英数字・ハイフン）</label><input type="text" id="f-id" class="mono" placeholder="econ-2026-06-20-xxxx"></div>
+      <div class="field"><label>日本語タイトル</label><input type="text" id="f-title"></div>
+      <div class="field"><label>日本語要約（3〜5文）</label><textarea id="f-sum"></textarea></div>
+      <div class="field"><label>カテゴリ</label>
+        <select id="f-cat">
+          <option>テクノロジー</option><option>経済・金融</option><option>政治・外交</option>
+          <option>中東</option><option>アジア</option><option>ウクライナ</option>
+          <option>英国</option><option>エネルギー</option><option>国際</option><option>環境</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <div class="field"><label>情報源</label>
+        <select id="f-src">
+          <option value="economist">The Economist</option>
+          <option value="ft">Financial Times</option>
+          <option value="foreign-affairs">Foreign Affairs</option>
+          <option value="nikkei-asia">Nikkei Asia</option>
+          <option value="spiegel">Der Spiegel</option>
+          <option value="bloomberg">Bloomberg</option>
+        </select>
+      </div>
+      <div class="field"><label>原文URL</label><input type="url" id="f-url" placeholder="https://..."></div>
+      <div class="field"><label>号の日付</label><input type="date" id="f-date" value="2026-06-13"></div>
+      <div class="field"><label>難易度</label>
+        <div class="diff-row">
+          <select id="f-diff" onchange="updatePips(this.value)">
+            <option value="1">初級</option><option value="2">中級</option>
+            <option value="3" selected>上級</option><option value="4">上級+</option>
+          </select>
+          <div class="pips" id="pips">
+            <span class="pp on"></span><span class="pp on"></span><span class="pp on"></span><span class="pp"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">📖 語彙ヒント</div>
+  <div id="v-list"></div>
+  <button class="add-btn" onclick="addV()">+ 語彙を追加</button>
+
+  <div class="sec">🏛 人名・組織・用語</div>
+  <div id="n-list"></div>
+  <button class="add-btn" onclick="addN()">+ 用語を追加</button>
+
+  <br>
+  <button class="btn-sub" onclick="genSQL()">SQL を生成</button>
+  <div class="out" id="sql-out"></div>
+</div>
+
+<!-- LIST -->
+<div class="tp" id="tp-list">
+  <p style="font-size:.8rem;color:var(--steel);margin-bottom:1rem">Supabaseから取得した記事一覧</p>
+  <button class="btn-sub" onclick="loadList()">一覧を取得</button>
+  <div id="a-list" style="margin-top:1rem"></div>
+</div>
+
+<!-- SQL -->
+<div class="tp" id="tp-sql">
+  <p style="font-size:.8rem;color:var(--steel);margin-bottom:1rem">生成したSQLをSupabase Dashboard → SQL Editor に貼り付けて実行してください。</p>
+  <div class="notice" style="margin-bottom:1rem">
+    <strong>手順：</strong><br>
+    1. 記事追加タブでフォームを入力<br>
+    2. 「SQL を生成」をクリック<br>
+    3. 生成されたSQLをコピー<br>
+    4. <a href="https://supabase.com/dashboard/project/fedztzeieqifpjogamel/sql" target="_blank" style="color:var(--gold)">Supabase SQL Editor</a> に貼り付けて実行
+  </div>
+  <p style="font-size:.78rem;color:var(--steel)">スキーマ初期化SQL（初回のみ）:</p>
+  <button class="btn-sub" style="margin-top:.5rem" onclick="showSchema()">schema.sql の内容を表示</button>
+  <div class="out" id="schema-out"></div>
+</div>
+
+<script src="config.js"></script>
+<script>
+const DIFF_LABELS={1:'初級',2:'中級',3:'上級',4:'上級+'};
+
+function switchTab(id,btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tp').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tp-'+id).classList.add('active');
+}
+
+function updatePips(v){
+  document.querySelectorAll('#pips .pp').forEach((p,i)=>p.classList.toggle('on',i<parseInt(v)));
+}
+
+function addV(){
+  const d=document.createElement('div');
+  d.className='v-item';
+  d.innerHTML=`<input type="text" placeholder="英単語・フレーズ" class="mono ve">
+    <input type="text" placeholder="日本語の意味・使い方（80字以内）" class="vj">
+    <button class="rm" onclick="this.closest('.v-item').remove()">×</button>`;
+  document.getElementById('v-list').appendChild(d);
+}
+
+function addN(){
+  const d=document.createElement('div');
+  d.className='n-item';
+  d.innerHTML=`<input type="text" placeholder="人名・組織・用語" class="nt">
+    <input type="text" placeholder="背景説明（100字以内）" class="nj">
+    <button class="rm" onclick="this.closest('.n-item').remove()">×</button>`;
+  document.getElementById('n-list').appendChild(d);
+}
+
+function collect(){
+  const dv=parseInt(document.getElementById('f-diff').value);
+  const vocab=[...document.querySelectorAll('.v-item')].map(el=>({
+    en:el.querySelector('.ve').value.trim(),
+    ja:el.querySelector('.vj').value.trim()
+  })).filter(v=>v.en);
+  const notes=[...document.querySelectorAll('.n-item')].map(el=>({
+    term:el.querySelector('.nt').value.trim(),
+    ja:el.querySelector('.nj').value.trim()
+  })).filter(n=>n.term);
+  return{
+    id:document.getElementById('f-id').value.trim()||('art-'+Date.now()),
+    title_ja:document.getElementById('f-title').value.trim(),
+    summary_ja:document.getElementById('f-sum').value.trim(),
+    category:document.getElementById('f-cat').value,
+    source_id:document.getElementById('f-src').value,
+    source_url:document.getElementById('f-url').value.trim(),
+    edition_date:document.getElementById('f-date').value,
+    difficulty:DIFF_LABELS[dv],
+    diff_level:dv,
+    vocab,notes,
+    tags:[document.getElementById('f-cat').value]
+  };
+}
+
+function esc2(s){return String(s||'').replace(/'/g,"''")}
+
+function genSQL(){
+  const a=collect();
+  if(!a.title_ja){alert('タイトルを入力してください');return}
+  const sql=`insert into articles (id,title_ja,summary_ja,category,source_id,source_url,edition_date,difficulty,diff_level,vocab_json,notes_json,tags,published_at)
+values (
+  '${esc2(a.id)}',
+  '${esc2(a.title_ja)}',
+  '${esc2(a.summary_ja)}',
+  '${esc2(a.category)}',
+  '${esc2(a.source_id)}',
+  '${esc2(a.source_url)}',
+  '${esc2(a.edition_date)}',
+  '${esc2(a.difficulty)}',
+  ${a.diff_level},
+  '${esc2(JSON.stringify(a.vocab))}',
+  '${esc2(JSON.stringify(a.notes))}',
+  ARRAY['${a.tags.map(esc2).join("','")}'],
+  now()
+)
+on conflict (id) do update set
+  title_ja=excluded.title_ja,
+  summary_ja=excluded.summary_ja,
+  vocab_json=excluded.vocab_json,
+  notes_json=excluded.notes_json;`;
+  const out=document.getElementById('sql-out');
+  out.textContent=sql;
+  out.classList.add('show');
+  navigator.clipboard.writeText(sql).then(()=>showMsg('SQLをクリップボードにコピーしました','ok')).catch(()=>{});
+}
+
+async function loadList(){
+  const url=`${SUPABASE_URL}/rest/v1/articles?select=id,title_ja,category,edition_date&order=published_at.desc&limit=50`;
+  try{
+    const res=await fetch(url,{headers:{'apikey':SUPABASE_ANON,'Authorization':'Bearer '+SUPABASE_ANON}});
+    const rows=await res.json();
+    const el=document.getElementById('a-list');
+    if(!rows.length){el.innerHTML='<p style="color:var(--steel);font-size:.8rem">記事がありません</p>';return}
+    el.innerHTML=rows.map(r=>`
+      <div class="a-item">
+        <span class="a-date">${r.edition_date||''}</span>
+        <span class="a-tag">${r.category||''}</span>
+        <span style="flex:1;font-size:.82rem">${r.title_ja}</span>
+        <span class="a-del" onclick="delArticle('${r.id}')">削除</span>
+      </div>`).join('');
+    // clear cache so front page reloads fresh
+    localStorage.removeItem(CACHE_KEY);
+  }catch(e){showMsg('取得エラー: '+e.message,'err')}
+}
+
+async function delArticle(id){
+  if(!confirm('削除しますか？ ID: '+id))return;
+  const url=`${SUPABASE_URL}/rest/v1/articles?id=eq.${encodeURIComponent(id)}`;
+  try{
+    const res=await fetch(url,{
+      method:'DELETE',
+      headers:{'apikey':SUPABASE_ANON,'Authorization':'Bearer '+SUPABASE_ANON}
+    });
+    if(res.ok){showMsg('削除しました','ok');localStorage.removeItem(CACHE_KEY);loadList()}
+    else showMsg('削除エラー: '+res.status,'err');
+  }catch(e){showMsg('エラー: '+e.message,'err')}
+}
+
+function showSchema(){
+  const out=document.getElementById('schema-out');
+  out.textContent='schema.sql ファイルを Supabase SQL Editor で実行してください。\n\nファイルはGitHubリポジトリの schema.sql を参照してください。';
+  out.classList.add('show');
+}
+
+function showMsg(txt,type){
+  const el=document.getElementById('msg');
+  el.textContent=txt;el.className='msg '+type;
+  setTimeout(()=>el.className='msg',3000);
+}
+
+// init
+addV();addV();addN();
+</script>
+</body>
+</html>
